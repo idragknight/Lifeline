@@ -79,6 +79,7 @@ public sealed class LifelinePlugin : ISkuaPlugin
     private IOptionContainer? _optionContainer;
 
     private CancellationTokenSource? _gridTriggerCts;
+    private CancellationTokenSource? _registryCts;
     private FileSystemWatcher? _gridRequestWatcher;
     private FileSystemWatcher? _openLogWatcher;
     private FileSystemWatcher? _openSettingsWatcher;
@@ -119,6 +120,19 @@ public sealed class LifelinePlugin : ISkuaPlugin
         }
 
         _service = new LifelineService(_bot, () => _plugins?.GetContainer(this)?.OptionContainer);
+
+        _registryCts = new CancellationTokenSource();
+        CancellationToken regToken = _registryCts.Token;
+        _ = Task.Run(async () =>
+        {
+            ClientRegistry.PruneDead();
+            while (!regToken.IsCancellationRequested)
+            {
+                ClientRegistry.WriteSelf(_bot);
+                try { await Task.Delay(TimeSpan.FromSeconds(10), regToken); }
+                catch (OperationCanceledException) { return; }
+            }
+        }, regToken);
 
         _ = Task.Run(async () =>
         {
@@ -179,6 +193,11 @@ public sealed class LifelinePlugin : ISkuaPlugin
 
     public void Unload()
     {
+        try { _registryCts?.Cancel(); } catch { }
+        try { _registryCts?.Dispose(); } catch { }
+        _registryCts = null;
+        ClientRegistry.RemoveSelf();
+        
         try { _gridTriggerCts?.Cancel(); } catch { }
         try { _gridTriggerCts?.Dispose(); } catch { }
         _gridTriggerCts = null;

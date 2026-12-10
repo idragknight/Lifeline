@@ -7,7 +7,7 @@ using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Shapes;
-using Avalonia.Input.Platform; // <-- ADDED THIS
+using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -650,52 +650,52 @@ internal partial class LifelineSettingsWindow : Window
         DispatcherTimer.RunOnce(() => StatusLabel.Text = "", TimeSpan.FromSeconds(2));
     }
 
-        private async void CheckUpdates_Click(object? sender, RoutedEventArgs e)
+    private async void CheckUpdates_Click(object? sender, RoutedEventArgs e)
     {
         UpdateStatusText.Text = "Checking for updates...";
         UpdateStatusText.Foreground = this.FindResource("SkuaMutedTextBrush") as IBrush ?? Brushes.Gray;
         UpdateButton.IsVisible = false;
+        QuickUpdateButton.IsVisible = false;
 
-        var currentVersion = _versionInfo.PluginFullVersion;
+        string currentVersion = _versionInfo.PluginVersion;
         var (updateAvailable, latestVersion, downloadUrl) = await LifelineUpdater.CheckForUpdateAsync(currentVersion);
 
         if (updateAvailable && !string.IsNullOrEmpty(downloadUrl))
         {
             UpdateStatusText.Text = $"Update available: v{latestVersion} (Current: v{currentVersion})";
             UpdateStatusText.Foreground = this.FindResource("SkuaWarnBrush") as IBrush ?? new SolidColorBrush(Color.Parse("#F59E0B"));
+            UpdateButton.Tag = downloadUrl;
             UpdateButton.IsVisible = true;
-            UpdateButton.Tag = downloadUrl; // Store the URL for the install click
+            QuickUpdateButton.Tag = downloadUrl;
+            QuickUpdateButton.IsVisible = true;
         }
         else
         {
             UpdateStatusText.Text = $"You are up to date (v{currentVersion})";
             UpdateStatusText.Foreground = this.FindResource("SkuaSuccessBrush") as IBrush ?? new SolidColorBrush(Color.Parse("#4ADE80"));
             UpdateButton.IsVisible = false;
+            QuickUpdateButton.IsVisible = false;
         }
     }
 
-        private async void InstallUpdate_Click(object? sender, RoutedEventArgs e)
+    private async void InstallUpdate_Click(object? sender, RoutedEventArgs e)
     {
         if (UpdateButton.Tag is not string downloadUrl) return;
 
         UpdateButton.IsEnabled = false;
-        UpdateStatusText.Text = "Downloading and preparing update...";
+        QuickUpdateButton.IsEnabled = false;
+        UpdateStatusText.Text = "Downloading update...";
         UpdateStatusText.Foreground = this.FindResource("SkuaMutedTextBrush") as IBrush ?? Brushes.Gray;
 
-        // FIX 1: Corrected the method name to match LifelineUpdater.cs
-        bool success = await LifelineUpdater.DownloadAndTriggerUpdateAsync(downloadUrl, msg => 
+        bool success = await LifelineUpdater.DownloadAndRequestUpdateAsync(downloadUrl, msg =>
         {
             Dispatcher.UIThread.Post(() => UpdateStatusText.Text = msg);
         });
 
         if (success)
         {
-            UpdateStatusText.Text = "Update ready! Closing client to let Helper install...";
+            UpdateStatusText.Text = "Update downloaded. Closing client...";
             UpdateStatusText.Foreground = this.FindResource("SkuaSuccessBrush") as IBrush ?? new SolidColorBrush(Color.Parse("#4ADE80"));
-            
-            // FIX 2: Removed the .bat file logic (which caused the 'Path' ambiguity error).
-            // We just exit the client. The Helper will see the "update" request, 
-            // wait for us to close, replace the files, and relaunch VibeSkua automatically!
             DispatcherTimer.RunOnce(() => Environment.Exit(0), TimeSpan.FromMilliseconds(500));
         }
         else
@@ -703,10 +703,40 @@ internal partial class LifelineSettingsWindow : Window
             UpdateStatusText.Text = "Update failed. Check logs for details.";
             UpdateStatusText.Foreground = this.FindResource("SkuaErrorBrush") as IBrush ?? new SolidColorBrush(Color.Parse("#F87171"));
             UpdateButton.IsEnabled = true;
+            QuickUpdateButton.IsEnabled = true;
         }
     }
 
+    private async void QuickUpdate_Click(object? sender, RoutedEventArgs e)
+    {
+        if (QuickUpdateButton.Tag is not string downloadUrl) return;
+
+        UpdateButton.IsEnabled = false;
+        QuickUpdateButton.IsEnabled = false;
+        UpdateStatusText.Text = "Downloading update...";
+        UpdateStatusText.Foreground = this.FindResource("SkuaMutedTextBrush") as IBrush ?? Brushes.Gray;
+
+        bool success = await LifelineUpdater.DownloadAndRequestUpdateAsync(downloadUrl, msg =>
+        {
+            Dispatcher.UIThread.Post(() => UpdateStatusText.Text = msg);
+        });
+
+        if (success)
+        {
+            UpdateStatusText.Text = "Update request written. Closing client...";
+            UpdateStatusText.Foreground = this.FindResource("SkuaSuccessBrush") as IBrush ?? new SolidColorBrush(Color.Parse("#4ADE80"));
+            DispatcherTimer.RunOnce(() => Environment.Exit(0), TimeSpan.FromMilliseconds(500));
+        }
+        else
+        {
+            UpdateStatusText.Text = "Quick update failed. Check logs for details.";
+            UpdateStatusText.Foreground = this.FindResource("SkuaErrorBrush") as IBrush ?? new SolidColorBrush(Color.Parse("#F87171"));
+            UpdateButton.IsEnabled = true;
+            QuickUpdateButton.IsEnabled = true;
+        }
+    }
 }
+
 internal class OptionRow
 {
     public string DisplayName { get; set; } = "";

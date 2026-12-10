@@ -10,6 +10,8 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <UseWindowsForms>true</UseWindowsForms>
+    <!-- NOTE: <Version> lives in Directory.Build.props so bumping it there
+         updates plugin + helper together. Do NOT hardcode <Version> here. -->
   </PropertyGroup>
 
 </Project>

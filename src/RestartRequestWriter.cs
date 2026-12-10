@@ -203,7 +203,7 @@ internal sealed class RestartRequestWriter
         catch { }
     }
 
-    private static string[] StripHostArgs(IEnumerable<string> args)
+    internal static string[] StripHostArgs(IEnumerable<string> args)
     {
         List<string> result = new();
         bool skipNext = false;

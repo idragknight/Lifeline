@@ -13,7 +13,6 @@
         Background="{DynamicResource SkuaPageBrush}"
         Classes="skua">
     <Window.Styles>
-        <!-- Sidebar ListBox -->
         <Style Selector="ListBox">
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="BorderThickness" Value="0"/>
@@ -37,8 +36,7 @@
             <Setter Property="Foreground" Value="{DynamicResource SkuaAccentBrush}"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
         </Style>
-        
-        <!-- Standard Buttons -->
+
         <Style Selector="Button">
             <Setter Property="Background" Value="{DynamicResource SkuaSurfaceBrush}"/>
             <Setter Property="Foreground" Value="{DynamicResource SkuaTextBrush}"/>
@@ -54,8 +52,7 @@
         <Style Selector="Button:pointerover">
             <Setter Property="BorderBrush" Value="{DynamicResource SkuaAccentHoverBrush}"/>
         </Style>
-        
-        <!-- Primary Buttons (Accent) -->
+
         <Style Selector="Button.skua-primary">
             <Setter Property="Background" Value="{DynamicResource SkuaAccentBrush}"/>
             <Setter Property="Foreground" Value="{DynamicResource SkuaAccentForegroundBrush}"/>
@@ -69,7 +66,6 @@
             <Setter Property="BorderBrush" Value="{DynamicResource SkuaAccentHoverBrush}"/>
         </Style>
 
-        <!-- Danger Buttons (Red) -->
         <Style Selector="Button.danger">
             <Setter Property="Background" Value="#7F1D1D"/>
             <Setter Property="Foreground" Value="#FCA5A5"/>
@@ -82,7 +78,6 @@
             <Setter Property="BorderBrush" Value="#F87171"/>
         </Style>
 
-        <!-- TextBox Overrides -->
         <Style Selector="TextBox">
             <Setter Property="Background" Value="{DynamicResource SkuaSurfaceBrush}"/>
             <Setter Property="Foreground" Value="{DynamicResource SkuaTextBrush}"/>
@@ -96,7 +91,6 @@
             <Setter Property="BorderBrush" Value="{DynamicResource SkuaAccentBrush}"/>
         </Style>
 
-        <!-- ComboBox Overrides to match TextBox styling -->
         <Style Selector="ComboBox">
             <Setter Property="Background" Value="{DynamicResource SkuaSurfaceBrush}"/>
             <Setter Property="Foreground" Value="{DynamicResource SkuaTextBrush}"/>
@@ -117,7 +111,6 @@
             <Setter Property="MinHeight" Value="0"/>
         </Style>
 
-        <!-- Transparent TextBox used INSIDE the numeric composite. -->
         <Style Selector="TextBox.lifeline-num-input">
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="BorderBrush" Value="Transparent"/>
@@ -131,7 +124,6 @@
             <Setter Property="BorderBrush" Value="Transparent"/>
         </Style>
 
-        <!-- Spinner arrow buttons: subtle at rest, highlighting on hover. -->
         <Style Selector="Button.lifeline-num-arrow">
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="BorderBrush" Value="Transparent"/>
@@ -154,13 +146,11 @@
             <Setter Property="Background" Value="{DynamicResource SkuaAccentTintBrush}"/>
         </Style>
 
-        <!-- ToggleSwitch -->
         <Style Selector="ToggleSwitch">
             <Setter Property="OnContent" Value=""/>
             <Setter Property="OffContent" Value=""/>
         </Style>
 
-        <!-- Cards -->
         <Style Selector="Border.card">
             <Setter Property="Background" Value="{DynamicResource SkuaSurfaceBrush}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource SkuaBorderBrush}"/>
@@ -172,12 +162,9 @@
     </Window.Styles>
 
     <Grid RowDefinitions="Auto,*,Auto">
-        <!-- Title bar -->
         <shell:WindowTitleBar Grid.Row="0" TitleText="Lifeline Settings"/>
 
-        <!-- Body: sidebar + content -->
         <Grid Grid.Row="1" ColumnDefinitions="180,*">
-            <!-- Sidebar -->
             <Border Grid.Column="0"
                     Background="{DynamicResource SkuaSurfaceAltBrush}"
                     BorderBrush="{DynamicResource SkuaBorderBrush}"
@@ -194,10 +181,7 @@
                     </ListBox.ItemTemplate>
                 </ListBox>
             </Border>
-
-            <!-- Content Area -->
             <Grid Grid.Column="1" RowDefinitions="*,Auto">
-                <!-- Standard Settings View -->
                 <ScrollViewer x:Name="SettingsScroll" Grid.Row="0">
                     <StackPanel Margin="20">
                         <ItemsControl x:Name="OptionsList" HorizontalAlignment="Stretch">
@@ -227,68 +211,65 @@
                     </StackPanel>
                 </ScrollViewer>
 
-                <!-- About View (Model 3: Elegant List with Pulse Logo) -->
                 <ScrollViewer x:Name="AboutScroll" Grid.Row="0" IsVisible="False">
                     <StackPanel Margin="20">
                         <Border Classes="card" Padding="24">
                             <StackPanel Spacing="20">
-                                
-                                <!-- Header section with Palette 1 Logo -->
+
                                 <StackPanel Orientation="Horizontal" Spacing="16">
-                                    <!-- The Pulse Logo (Earthy Tech Palette) -->
                                     <Border Width="56" Height="56" Background="#0F1402" BorderBrush="#3D5908" BorderThickness="1" CornerRadius="12">
                                         <Viewbox Width="36" Height="36">
                                             <Canvas Width="64" Height="64">
-                                                <!-- Dark base track -->
                                                 <Path Data="M8,32 H20 L26,16 L36,52 L44,32 H56" Stroke="#3D5908" StrokeThickness="8" StrokeLineCap="Round" StrokeJoin="Round"/>
-                                                <!-- Bright lime pulse -->
                                                 <Path Data="M8,32 H20 L26,16 L36,52 L44,32 H56" Stroke="#84CC16" StrokeThickness="4" StrokeLineCap="Round" StrokeJoin="Round"/>
                                             </Canvas>
                                         </Viewbox>
                                     </Border>
-                                    
+
                                     <StackPanel VerticalAlignment="Center" Spacing="2">
                                         <TextBlock Text="Lifeline" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource SkuaTextBrush}"/>
                                         <TextBlock x:Name="AboutPluginVersion" Text="v1.0.0" FontSize="12" FontFamily="Consolas, Courier New, monospace" Foreground="{DynamicResource SkuaMutedTextBrush}"/>
                                     </StackPanel>
                                 </StackPanel>
-                                
+
                                 <Border Height="1" Background="{DynamicResource SkuaBorderBrush}" Margin="0,4"/>
-                                
-                                <!-- Key-Value Rows -->
+
                                 <Grid ColumnDefinitions="*,Auto">
                                     <TextBlock Text="Author" Foreground="{DynamicResource SkuaMutedTextBrush}" FontSize="13" VerticalAlignment="Center"/>
                                     <TextBlock Grid.Column="1" Text="Excite" Foreground="{DynamicResource SkuaTextBrush}" FontFamily="Consolas, Courier New, monospace" FontWeight="SemiBold" FontSize="13"/>
                                 </Grid>
-                                
+
                                 <Grid ColumnDefinitions="*,Auto">
                                     <TextBlock Text="Helper (On Disk)" Foreground="{DynamicResource SkuaMutedTextBrush}" FontSize="13" VerticalAlignment="Center"/>
                                     <TextBlock x:Name="AboutHelperDisk" Grid.Column="1" Text="Not installed" Foreground="{DynamicResource SkuaErrorBrush}" FontFamily="Consolas, Courier New, monospace" FontWeight="SemiBold" FontSize="13"/>
                                 </Grid>
-                                
+
                                 <Grid ColumnDefinitions="*,Auto">
                                     <TextBlock Text="Helper (Running)" Foreground="{DynamicResource SkuaMutedTextBrush}" FontSize="13" VerticalAlignment="Center"/>
                                     <TextBlock x:Name="AboutHelperRunning" Grid.Column="1" Text="Not running" Foreground="{DynamicResource SkuaWarnBrush}" FontFamily="Consolas, Courier New, monospace" FontWeight="SemiBold" FontSize="13"/>
                                 </Grid>
-                                
-                                <!-- Update Status Area -->
+
                                 <Grid ColumnDefinitions="*,Auto" Margin="0,4">
-                                    <TextBlock x:Name="UpdateStatusText" 
-                                            Text="Click 'Check for Updates' to verify" 
-                                            Foreground="{DynamicResource SkuaMutedTextBrush}" 
-                                            FontSize="13" 
+                                    <TextBlock x:Name="UpdateStatusText"
+                                            Text="Click 'Check for Updates' to verify"
+                                            Foreground="{DynamicResource SkuaMutedTextBrush}"
+                                            FontSize="13"
                                             VerticalAlignment="Center"/>
-                                    <Button x:Name="UpdateButton" 
-                                            Grid.Column="1" 
-                                            Content="Install Update" 
-                                            Classes="skua-primary" 
-                                            IsVisible="False" 
-                                            Click="InstallUpdate_Click"/>
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                                        <Button x:Name="QuickUpdateButton"
+                                                Content="Quick Update"
+                                                IsVisible="False"
+                                                Click="QuickUpdate_Click"/>
+                                        <Button x:Name="UpdateButton"
+                                                Content="Install Update"
+                                                Classes="skua-primary"
+                                                IsVisible="False"
+                                                Click="InstallUpdate_Click"/>
+                                    </StackPanel>
                                 </Grid>
 
                                 <Border Height="1" Background="{DynamicResource SkuaBorderBrush}" Margin="0,4"/>
 
-                                <!-- Action Buttons -->
                                 <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Right">
                                     <Button Content="Refresh" Click="RefreshAbout_Click"/>
                                     <Button Content="Check for Updates" Click="CheckUpdates_Click"/>
@@ -301,7 +282,6 @@
                     </StackPanel>
                 </ScrollViewer>
 
-                <!-- Dedicated Test Status Dialog Box -->
                 <Border Grid.Row="1"
                         x:Name="TestStatusBox"
                         IsVisible="False"
@@ -330,7 +310,6 @@
             </Grid>
         </Grid>
 
-        <!-- Footer -->
         <Border Grid.Row="2"
                 Background="{DynamicResource SkuaSurfaceBrush}"
                 BorderBrush="{DynamicResource SkuaBorderBrush}"
