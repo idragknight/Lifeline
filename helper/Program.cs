@@ -34,6 +34,12 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        if (args.Length >= 1 && args[0].Equals("--preview-update-fail", StringComparison.OrdinalIgnoreCase))
+            return UpdateWindow.ShowPreview(failure: true);
+
+        if (args.Length >= 1 && args[0].Equals("--preview-update", StringComparison.OrdinalIgnoreCase))
+            return UpdateWindow.ShowPreview(failure: false);
+
         if (args.Length >= 2 && args[0].Equals("--apply-update", StringComparison.OrdinalIgnoreCase))
         {
             try

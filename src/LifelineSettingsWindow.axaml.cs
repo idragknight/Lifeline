@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Linq;
 using System.Net.NetworkInformation;
@@ -27,6 +28,7 @@ internal partial class LifelineSettingsWindow : Window
 
     private readonly LifelineVersionInfo _versionInfo = new();
     private Dictionary<string, List<OptionRow>> _categorizedOptions = new();
+    private bool _suppressMasterToggle;
 
     public LifelineSettingsWindow(
         IOptionContainer container,
@@ -90,6 +92,27 @@ internal partial class LifelineSettingsWindow : Window
 
         SidebarList.ItemsSource = sidebarItems;
         SidebarList.SelectedIndex = 0;
+
+        ApplyEnabledState();
+    }
+
+    private void ApplyEnabledState()
+    {
+        bool enabled = true;
+        try
+        {
+            var option = _container.Options.FirstOrDefault(o => o.Name == "enabled");
+            if (option != null)
+                enabled = _container.Get<bool>(option);
+        }
+        catch { }
+
+        foreach (var row in _categorizedOptions.Values.SelectMany(rows => rows))
+        {
+            row.IsEnabled = enabled || row.IsMaster || !row.RequiresEnabled;
+        }
+
+        DisabledBanner.IsVisible = !enabled;
     }
 
     private void SidebarList_SelectionChanged(object? sender, SelectionChangedEventArgs e)
@@ -319,6 +342,7 @@ internal partial class LifelineSettingsWindow : Window
                 DisplayName = "Test Restart",
                 Description = "Writes the restart request and immediately exits the client. The Helper will relaunch it.",
                 IsTestRow = true,
+                RequiresEnabled = true,
                 Control = CreateActionButton("Test Restart", () =>
                 {
                     SetTestStatus("Writing request and exiting client...", "Wait", "#3b82f6");
@@ -334,6 +358,7 @@ internal partial class LifelineSettingsWindow : Window
                 DisplayName = "Test Flash Modal",
                 Description = "Simulates a Flash crash. Writes the restart request and immediately exits the client.",
                 IsTestRow = true,
+                RequiresEnabled = true,
                 Control = CreateActionButton("Test Modal", () =>
                 {
                     SetTestStatus("Simulating Flash crash and exiting client...", "Wait", "#3b82f6");
@@ -397,7 +422,31 @@ internal partial class LifelineSettingsWindow : Window
                 OnContent = "",
                 OffContent = ""
             };
-            toggle.IsCheckedChanged += (_, _) => SaveOption(option, toggle.IsChecked == true);
+
+            if (option.Name == "enabled")
+            {
+                toggle.IsCheckedChanged += (_, _) =>
+                {
+                    if (_suppressMasterToggle) return;
+
+                    bool value = toggle.IsChecked == true;
+                    if (SaveOption(option, value))
+                    {
+                        ApplyEnabledState();
+                    }
+                    else
+                    {
+                        _suppressMasterToggle = true;
+                        toggle.IsChecked = !value;
+                        _suppressMasterToggle = false;
+                    }
+                };
+            }
+            else
+            {
+                toggle.IsCheckedChanged += (_, _) => SaveOption(option, toggle.IsChecked == true);
+            }
+
             input = toggle;
         }
         else if (option.Type == typeof(int))
@@ -454,6 +503,9 @@ internal partial class LifelineSettingsWindow : Window
         {
             DisplayName = option.DisplayName,
             Description = option.Description,
+            OptionName = option.Name,
+            IsMaster = option.Name == "enabled",
+            RequiresEnabled = option.Name != "enabled",
             Control = input
         };
     }
@@ -585,7 +637,7 @@ internal partial class LifelineSettingsWindow : Window
         return container;
     }
 
-    private void SaveOption(IOption option, object value)
+    private bool SaveOption(IOption option, object value)
     {
         try
         {
@@ -593,11 +645,13 @@ internal partial class LifelineSettingsWindow : Window
             StatusLabel.Text = "Saved";
             StatusLabel.Foreground = this.FindResource("SkuaSuccessBrush") as IBrush ?? new SolidColorBrush(Color.Parse("#4ADE80"));
             DispatcherTimer.RunOnce(() => StatusLabel.Text = "", TimeSpan.FromSeconds(2));
+            return true;
         }
         catch (Exception ex)
         {
             StatusLabel.Text = $"Save failed: {ex.Message}";
             StatusLabel.Foreground = this.FindResource("SkuaErrorBrush") as IBrush ?? new SolidColorBrush(Color.Parse("#F87171"));
+            return false;
         }
     }
 
@@ -620,34 +674,46 @@ internal partial class LifelineSettingsWindow : Window
         _container.SetDefaults();
         _container.Save();
 
-        if (SidebarList.SelectedItem is string category && _categorizedOptions.TryGetValue(category, out var rows))
+        foreach (var row in _categorizedOptions.Values.SelectMany(rows => rows))
         {
-            foreach (var row in rows)
-            {
-                if (row.IsTestRow) continue;
+            if (row.IsTestRow || string.IsNullOrEmpty(row.OptionName)) continue;
 
-                var option = _container.Options.FirstOrDefault(x => x.DisplayName == row.DisplayName);
-                if (option != null)
-                {
-                    if (row.Control is ToggleSwitch toggle)
-                        toggle.IsChecked = _container.Get<bool>(option);
-                    else if (row.Control is ComboBox combo)
-                        combo.SelectedItem = _container.GetDirect(option);
-                    else if (row.Control is TextBox tb)
-                        tb.Text = _container.GetDirect(option);
-                    else if (row.Control is Border container && container.Child is Grid g)
-                    {
-                        var numTb = g.Children.OfType<TextBox>().FirstOrDefault();
-                        if (numTb != null)
-                            numTb.Text = _container.Get<int>(option).ToString();
-                    }
-                }
-            }
+            var option = _container.Options.FirstOrDefault(x => x.Name == row.OptionName);
+            if (option != null)
+                RefreshControlValue(row.Control, option);
         }
+
+        ApplyEnabledState();
 
         StatusLabel.Text = "Reset to defaults";
         StatusLabel.Foreground = this.FindResource("SkuaSuccessBrush") as IBrush ?? new SolidColorBrush(Color.Parse("#4ADE80"));
         DispatcherTimer.RunOnce(() => StatusLabel.Text = "", TimeSpan.FromSeconds(2));
+    }
+
+    private void RefreshControlValue(Control control, IOption option)
+    {
+        switch (control)
+        {
+            case ToggleSwitch toggle:
+                bool desired = _container.Get<bool>(option);
+                if (toggle.IsChecked != desired)
+                    toggle.IsChecked = desired;
+                break;
+
+            case ComboBox combo:
+                combo.SelectedItem = _container.GetDirect(option);
+                break;
+
+            case TextBox tb:
+                tb.Text = _container.GetDirect(option);
+                break;
+
+            case Border container when container.Child is Grid grid:
+                var numTb = grid.Children.OfType<TextBox>().FirstOrDefault();
+                if (numTb != null)
+                    numTb.Text = _container.Get<int>(option).ToString();
+                break;
+        }
     }
 
     private async void CheckUpdates_Click(object? sender, RoutedEventArgs e)
@@ -703,10 +769,11 @@ internal partial class LifelineSettingsWindow : Window
         UpdateStatusText.Text = "Downloading update...";
         UpdateStatusText.Foreground = this.FindResource("SkuaMutedTextBrush") as IBrush ?? Brushes.Gray;
 
+        RestartTheme? theme = LifelineTheme.CapturePalette(this);
         bool success = await LifelineUpdater.DownloadAndRequestUpdateAsync(downloadUrl, msg =>
         {
             Dispatcher.UIThread.Post(() => UpdateStatusText.Text = msg);
-        });
+        }, theme);
 
         if (success)
         {
@@ -732,10 +799,11 @@ internal partial class LifelineSettingsWindow : Window
         UpdateStatusText.Text = "Downloading update...";
         UpdateStatusText.Foreground = this.FindResource("SkuaMutedTextBrush") as IBrush ?? Brushes.Gray;
 
+        RestartTheme? theme = LifelineTheme.CapturePalette(this);
         bool success = await LifelineUpdater.DownloadAndRequestUpdateAsync(downloadUrl, msg =>
         {
             Dispatcher.UIThread.Post(() => UpdateStatusText.Text = msg);
-        });
+        }, theme);
 
         if (success)
         {
@@ -753,10 +821,28 @@ internal partial class LifelineSettingsWindow : Window
     }
 }
 
-internal class OptionRow
+internal class OptionRow : INotifyPropertyChanged
 {
+    private bool _isEnabled = true;
+
     public string DisplayName { get; set; } = "";
     public string Description { get; set; } = "";
+    public string OptionName { get; set; } = "";
     public Control Control { get; set; } = null!;
     public bool IsTestRow { get; set; }
+    public bool IsMaster { get; set; }
+    public bool RequiresEnabled { get; set; }
+
+    public bool IsEnabled
+    {
+        get => _isEnabled;
+        set
+        {
+            if (_isEnabled == value) return;
+            _isEnabled = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsEnabled)));
+        }
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
 }

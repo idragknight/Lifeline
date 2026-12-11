@@ -146,12 +146,12 @@ internal static class LifelineUpdater
         return cleaned.Trim();
     }
 
-    public static async Task<bool> DownloadAndTriggerUpdateAsync(string downloadUrl, Action<string> log)
+    public static async Task<bool> DownloadAndTriggerUpdateAsync(string downloadUrl, Action<string> log, RestartTheme? theme = null)
     {
-        return await DownloadAndRequestUpdateAsync(downloadUrl, log);
+        return await DownloadAndRequestUpdateAsync(downloadUrl, log, theme);
     }
 
-    public static async Task<bool> DownloadAndRequestUpdateAsync(string downloadUrl, Action<string> log)
+    public static async Task<bool> DownloadAndRequestUpdateAsync(string downloadUrl, Action<string> log, RestartTheme? theme = null)
     {
         try
         {
@@ -191,6 +191,7 @@ internal static class LifelineUpdater
                 LoadedScript = bot?.Manager?.LoadedScript,
                 ScriptWasRunning = bot?.Manager?.ScriptRunning ?? false,
                 StagingDir = stagingDir,
+                Theme = theme,
                 WrittenAt = DateTime.UtcNow.ToString("O"),
             };
 

@@ -159,6 +159,9 @@
             <Setter Property="Padding" Value="16,14"/>
             <Setter Property="Margin" Value="0,0,0,8"/>
         </Style>
+        <Style Selector="Border.card:disabled">
+            <Setter Property="Opacity" Value="0.55"/>
+        </Style>
     </Window.Styles>
 
     <Grid RowDefinitions="Auto,*,Auto">
@@ -184,10 +187,31 @@
             <Grid Grid.Column="1" RowDefinitions="*,Auto">
                 <ScrollViewer x:Name="SettingsScroll" Grid.Row="0">
                     <StackPanel Margin="20">
+                        <Border x:Name="DisabledBanner"
+                                IsVisible="False"
+                                Background="{DynamicResource SkuaSurfaceBrush}"
+                                BorderBrush="{DynamicResource SkuaWarnBrush}"
+                                BorderThickness="1"
+                                CornerRadius="8"
+                                Padding="14,10"
+                                Margin="0,0,0,10">
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <TextBlock Text="!"
+                                           FontSize="14"
+                                           FontWeight="Bold"
+                                           Foreground="{DynamicResource SkuaWarnBrush}"
+                                           VerticalAlignment="Center"/>
+                                <TextBlock Text="Lifeline is disabled. Enable it to edit these settings."
+                                           FontSize="13"
+                                           Foreground="{DynamicResource SkuaTextBrush}"
+                                           TextWrapping="Wrap"
+                                           VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Border>
                         <ItemsControl x:Name="OptionsList" HorizontalAlignment="Stretch">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate DataType="local:OptionRow">
-                                    <Border Classes="card">
+                                    <Border Classes="card" IsEnabled="{Binding IsEnabled}">
                                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
                                             <StackPanel Grid.Column="0" Spacing="4" VerticalAlignment="Center">
                                                 <TextBlock Text="{Binding DisplayName}"

@@ -1,7 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <OutputType>Exe</OutputType>
+    <!-- WinExe keeps Windows from allocating a console. The update worker is
+         launched through WMI/VBScript, which cannot pass CREATE_NO_WINDOW, so a
+         console-subsystem build would flash a terminal behind the update window. -->
+    <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>

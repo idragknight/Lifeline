@@ -28,4 +28,29 @@ internal sealed class RestartRequest
     [JsonPropertyName("pingIntervalSec")]       public int PingIntervalSec { get; set; }
     [JsonPropertyName("pingTimeoutMs")]         public int PingTimeoutMs { get; set; }
     public string? StagingDir { get; set; }
+
+    // v1.2.2: active VibeSkua palette captured when the update starts, so the
+    // WinForms helper window matches the plugin's settings window.
+    [JsonPropertyName("theme")]                 public RestartTheme? Theme { get; set; }
+}
+
+// Keep this schema byte-identical to src/RestartRequest.cs in the plugin project.
+internal sealed class RestartTheme
+{
+    [JsonPropertyName("background")]      public string Background { get; set; } = "";
+    [JsonPropertyName("backgroundAlt")]   public string BackgroundAlt { get; set; } = "";
+    [JsonPropertyName("surface")]         public string Surface { get; set; } = "";
+    [JsonPropertyName("surfaceAlt")]      public string SurfaceAlt { get; set; } = "";
+    [JsonPropertyName("panelHover")]      public string PanelHover { get; set; } = "";
+    [JsonPropertyName("border")]          public string Border { get; set; } = "";
+    [JsonPropertyName("text")]            public string Text { get; set; } = "";
+    [JsonPropertyName("muted")]           public string Muted { get; set; } = "";
+    [JsonPropertyName("accent")]          public string Accent { get; set; } = "";
+    [JsonPropertyName("accentHover")]     public string AccentHover { get; set; } = "";
+    [JsonPropertyName("accentPressed")]   public string AccentPressed { get; set; } = "";
+    [JsonPropertyName("accentForeground")] public string AccentForeground { get; set; } = "";
+    [JsonPropertyName("success")]         public string Success { get; set; } = "";
+    [JsonPropertyName("warning")]         public string Warning { get; set; } = "";
+    [JsonPropertyName("danger")]          public string Danger { get; set; } = "";
+    [JsonPropertyName("isDark")]          public bool IsDark { get; set; } = true;
 }

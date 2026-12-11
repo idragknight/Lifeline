@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Drawing;
 using System.Text.Json;
 using System.Windows.Forms;
 
@@ -20,12 +19,49 @@ internal static class UpdateWorker
     {
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
-        Application.Run(new UpdateProgressWindow(requestPath));
+        Application.Run(new UpdateWindow(requestPath));
     }
 
-    internal static int Apply(string requestPath, Action<string> report)
+    internal static int Apply(string requestPath, Action<UpdateEvent> report)
     {
-        void Step(string m) { Program.Log(m); report(m); }
+        UpdatePhase phase = UpdatePhase.None;
+
+        void ReportDetail(string message)
+        {
+            Program.Log(message);
+            report(UpdateEvent.Detail(phase, message));
+        }
+
+        // Program helpers already write to helper.log; forward their lines to the
+        // window without logging them a second time.
+        void HelperDetail(string message) => report(UpdateEvent.Detail(phase, message));
+
+        void Start(UpdatePhase next, string message, int progress)
+        {
+            phase = next;
+            Program.Log(message);
+            report(UpdateEvent.Started(next, message, progress));
+        }
+
+        void Done(UpdatePhase completed, string message, int progress)
+        {
+            Program.Log(message);
+            report(UpdateEvent.Completed(completed, message, progress));
+        }
+
+        void Fail(UpdatePhase failed, string message)
+        {
+            if (failed != UpdatePhase.None) phase = failed;
+            Program.Log(message);
+            report(UpdateEvent.Failed(failed, message));
+        }
+
+        int Finish(int code, string message)
+        {
+            ExitCode = code;
+            report(UpdateEvent.Finished(code == 0, code, message));
+            return code;
+        }
 
         Mutex mutex;
         bool mine;
@@ -34,44 +70,62 @@ internal static class UpdateWorker
 
         using (mutex)
         {
-            if (!mine) { Step("Another update is already running."); return 1; }
+            if (!mine)
+            {
+                Fail(UpdatePhase.None, "Another update is already running.");
+                return Finish(1, "Update already in progress.");
+            }
 
             try
             {
                 RestartRequest? req;
                 try { req = JsonSerializer.Deserialize<RestartRequest>(File.ReadAllText(requestPath)); }
-                catch (Exception ex) { Step($"Bad request: {ex.Message}"); return 2; }
+                catch (Exception ex)
+                {
+                    Fail(UpdatePhase.None, $"Could not read the update request: {ex.Message}");
+                    return Finish(2, "Update failed.");
+                }
 
                 if (req?.StagingDir is null || !Directory.Exists(req.StagingDir))
                 {
-                    Step("Staging folder missing — aborting (nothing changed).");
-                    return 2;
+                    Fail(UpdatePhase.None, "Staging folder missing — nothing was changed.");
+                    return Finish(2, "Update failed.");
                 }
 
-                Step($"Applying update from {req.StagingDir}");
+                ReportDetail($"Applying update from {req.StagingDir}");
 
                 RelaunchPlan plan = Program.BuildPlanFromRegistry(req, req.StagingDir);
-                Step($"Plan: host='{Path.GetFileName(plan.HostExe)}', {plan.Clients.Count} client(s).");
+                ReportDetail($"Plan: host='{Path.GetFileName(plan.HostExe)}', {plan.Clients.Count} client(s).");
                 foreach (var c in plan.Clients)
-                    Step($"  client {c.Pid} ({Program.GetAccountName(c.Args)}): {Path.GetFileName(c.Exe)}");
+                    ReportDetail($"  client {c.Pid} ({Program.GetAccountName(c.Args)}): {Path.GetFileName(c.Exe)}");
 
                 SweepOldTempCopies();
 
-                Step("Closing VibeSkua / Skua clients...");
-                Program.KillAllVibeSkua(Step);
+                Start(UpdatePhase.CloseClients, "Closing VibeSkua and Skua clients...", 18);
+                Program.KillAllVibeSkua(HelperDetail);
+                Done(UpdatePhase.CloseClients, "VibeSkua closed.", 36);
 
-                Step("Stopping resident helper...");
-                Program.KillByName("LifelineHelper", Step);
+                Start(UpdatePhase.ReplaceFiles, "Replacing plugin and helper files...", 48);
+                ReportDetail("Stopping resident helper...");
+                Program.KillByName("LifelineHelper", HelperDetail);
 
-                Step("Replacing plugin + helper files...");
                 string pluginDir = Path.Combine(
                     Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
                     "VibeSkua", "plugins");
                 string helperDir = Path.Combine(pluginDir, "Lifeline");
-                bool ok = Program.CopyFiles(req.StagingDir, pluginDir, helperDir, Step);
+                bool ok = Program.CopyFiles(req.StagingDir, pluginDir, helperDir, HelperDetail);
+
+                if (!ok)
+                {
+                    Fail(UpdatePhase.ReplaceFiles, "File replacement failed. Previous files were restored.");
+                    return Finish(4, "Update failed.");
+                }
 
                 try { Directory.Delete(req.StagingDir, true); } catch { }
                 try { File.Delete(requestPath); } catch { }
+                Done(UpdatePhase.ReplaceFiles, "Plugin and helper files replaced.", 70);
+
+                Start(UpdatePhase.Relaunch, "Relaunching VibeSkua...", 82);
 
                 string planPath = Path.Combine(
                     Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
@@ -79,16 +133,15 @@ internal static class UpdateWorker
                 try { plan.Save(planPath); }
                 catch (Exception ex)
                 {
-                    Step($"CRITICAL: could not write relaunch plan: {ex.Message}");
-                    return 2;
+                    Fail(UpdatePhase.Relaunch, $"Could not write the relaunch plan: {ex.Message}");
+                    return Finish(2, "Update failed.");
                 }
 
-                Step("Relaunching host + clients...");
-                int newHostPid = Program.RunRelaunchPlan(planPath, helperDir, Step);
+                int newHostPid = Program.RunRelaunchPlan(planPath, helperDir, HelperDetail);
 
                 if (newHostPid > 0 && !Program.IsHelperProcessRunning())
                 {
-                    Step("Starting new helper...");
+                    ReportDetail("Starting new helper...");
                     try
                     {
                         string newHelperExe = Path.Combine(helperDir, "LifelineHelper.exe");
@@ -103,23 +156,27 @@ internal static class UpdateWorker
                             psi.ArgumentList.Add("--host-pid");
                             psi.ArgumentList.Add(newHostPid.ToString());
                             Process.Start(psi)?.Dispose();
-                            Step($"  spawned LifelineHelper.exe (--host-pid {newHostPid})");
+                            ReportDetail($"  spawned LifelineHelper.exe (--host-pid {newHostPid})");
                         }
                     }
-                    catch (Exception ex) { Step($"  helper start failed: {ex.Message}"); }
+                    catch (Exception ex) { ReportDetail($"  helper start failed: {ex.Message}"); }
                 }
 
                 try { Directory.Delete(ClientsDir, true); } catch { }
 
-                if (ok && newHostPid > 0) { Step("Update complete."); return 0; }
-                if (!ok) Step("Update finished with file copy errors.");
-                if (newHostPid <= 0) Step("Update finished but host was NOT relaunched.");
-                return ok ? 3 : 4;
+                if (newHostPid <= 0)
+                {
+                    Fail(UpdatePhase.Relaunch, "Files were updated, but VibeSkua could not be relaunched. Start VibeSkua manually.");
+                    return Finish(3, "VibeSkua was not relaunched.");
+                }
+
+                Done(UpdatePhase.Relaunch, "VibeSkua relaunched.", 100);
+                return Finish(0, "Update complete.");
             }
             catch (Exception ex)
             {
-                Step($"FATAL: {ex}");
-                return 2;
+                Fail(phase, $"FATAL: {ex}");
+                return Finish(2, "Update failed.");
             }
         }
     }
@@ -140,153 +197,5 @@ internal static class UpdateWorker
             }
         }
         catch { }
-    }
-}
-
-internal sealed class UpdateProgressWindow : Form
-{
-    private readonly string _requestPath;
-    private readonly Label _status;
-    private readonly ProgressBar _bar;
-    private readonly ListBox _steps;
-    private readonly Button _openLog;
-    private readonly Button _close;
-    private bool _working = true;
-
-    public UpdateProgressWindow(string requestPath)
-    {
-        _requestPath = requestPath;
-
-        Text = "Lifeline Update";
-        FormBorderStyle = FormBorderStyle.FixedDialog;
-        StartPosition = FormStartPosition.CenterScreen;
-        MaximizeBox = false;
-        MinimizeBox = false;
-        TopMost = true;
-        ClientSize = new Size(480, 380);
-        try { Icon = Icon.ExtractAssociatedIcon(Environment.ProcessPath!); } catch { }
-
-        _status = new Label
-        {
-            Text = "Starting update...",
-            Font = new Font("Segoe UI", 10f, FontStyle.Bold),
-            AutoEllipsis = true,
-            Dock = DockStyle.Fill,
-            Padding = new Padding(8, 6, 8, 0),
-        };
-
-        _bar = new ProgressBar
-        {
-            Style = ProgressBarStyle.Marquee,
-            MarqueeAnimationSpeed = 30,
-            Dock = DockStyle.Fill,
-            Margin = new Padding(8, 4, 8, 4),
-        };
-
-        _steps = new ListBox
-        {
-            Dock = DockStyle.Fill,
-            IntegralHeight = false,
-            HorizontalScrollbar = true,
-            Font = new Font("Consolas", 9f),
-            Margin = new Padding(8, 4, 8, 4),
-        };
-
-        _openLog = new Button { Text = "Open Log", Enabled = false, Width = 100 };
-        _openLog.Click += (_, _) =>
-        {
-            try
-            {
-                string log = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                    "VibeSkua", "lifeline", "helper.log");
-                Process.Start(new ProcessStartInfo("notepad.exe", log) { UseShellExecute = true });
-            }
-            catch { }
-        };
-
-        _close = new Button { Text = "Close", Enabled = false, Width = 100 };
-        _close.Click += (_, _) => Close();
-
-        var buttons = new FlowLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            FlowDirection = FlowDirection.RightToLeft,
-            Padding = new Padding(8, 4, 8, 6),
-        };
-        buttons.Controls.Add(_close);
-        buttons.Controls.Add(_openLog);
-
-        var layout = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            ColumnCount = 1,
-            RowCount = 4,
-        };
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 26));
-        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
-        layout.Controls.Add(_status, 0, 0);
-        layout.Controls.Add(_bar, 0, 1);
-        layout.Controls.Add(_steps, 0, 2);
-        layout.Controls.Add(buttons, 0, 3);
-        Controls.Add(layout);
-
-        Shown += (_, _) =>
-        {
-            Thread worker = new(() =>
-            {
-                int code = UpdateWorker.Apply(_requestPath, Report);
-                try { BeginInvoke(new Action(() => Finish(code))); } catch { }
-            })
-            { IsBackground = true };
-            worker.Start();
-        };
-    }
-
-    private void Report(string step)
-    {
-        if (!IsHandleCreated || IsDisposed) return;
-        try
-        {
-            BeginInvoke(new Action(() =>
-            {
-                _steps.Items.Add(step);
-                _steps.TopIndex = _steps.Items.Count - 1;
-                _status.Text = step;
-            }));
-        }
-        catch { }
-    }
-
-    private void Finish(int code)
-    {
-        _working = false;
-        UpdateWorker.ExitCode = code;
-        _bar.Style = ProgressBarStyle.Blocks;
-        _bar.Value = 100;
-        _close.Enabled = true;
-        _openLog.Enabled = true;
-
-        if (code == 0)
-        {
-            _status.Text = "Update complete — clients restarted.";
-            _status.ForeColor = Color.FromArgb(22, 163, 74);
-            var timer = new System.Windows.Forms.Timer { Interval = 5000 };
-            timer.Tick += (_, _) => { timer.Stop(); Close(); };
-            timer.Start();
-        }
-        else
-        {
-            _status.Text = "Update finished with a problem — details below.";
-            _status.ForeColor = Color.Firebrick;
-        }
-    }
-
-    protected override void OnFormClosing(FormClosingEventArgs e)
-    {
-        if (_working) e.Cancel = true;
-        base.OnFormClosing(e);
     }
 }
