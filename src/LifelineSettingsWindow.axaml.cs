@@ -658,23 +658,39 @@ internal partial class LifelineSettingsWindow : Window
         QuickUpdateButton.IsVisible = false;
 
         string currentVersion = _versionInfo.PluginVersion;
-        var (updateAvailable, latestVersion, downloadUrl) = await LifelineUpdater.CheckForUpdateAsync(currentVersion);
+        UpdateCheckResult result = await LifelineUpdater.CheckForUpdateAsync(currentVersion);
 
-        if (updateAvailable && !string.IsNullOrEmpty(downloadUrl))
+        switch (result.Status)
         {
-            UpdateStatusText.Text = $"Update available: v{latestVersion} (Current: v{currentVersion})";
-            UpdateStatusText.Foreground = this.FindResource("SkuaWarnBrush") as IBrush ?? new SolidColorBrush(Color.Parse("#F59E0B"));
-            UpdateButton.Tag = downloadUrl;
-            UpdateButton.IsVisible = true;
-            QuickUpdateButton.Tag = downloadUrl;
-            QuickUpdateButton.IsVisible = true;
-        }
-        else
-        {
-            UpdateStatusText.Text = $"You are up to date (v{currentVersion})";
-            UpdateStatusText.Foreground = this.FindResource("SkuaSuccessBrush") as IBrush ?? new SolidColorBrush(Color.Parse("#4ADE80"));
-            UpdateButton.IsVisible = false;
-            QuickUpdateButton.IsVisible = false;
+            case UpdateCheckStatus.UpdateAvailable:
+                UpdateStatusText.Text = $"Update available: v{result.LatestVersion} (Current: v{result.CurrentVersion})";
+                UpdateStatusText.Foreground = this.FindResource("SkuaWarnBrush") as IBrush ?? new SolidColorBrush(Color.Parse("#F59E0B"));
+                UpdateButton.Tag = result.DownloadUrl;
+                UpdateButton.IsVisible = true;
+                QuickUpdateButton.Tag = result.DownloadUrl;
+                QuickUpdateButton.IsVisible = true;
+                break;
+
+            case UpdateCheckStatus.NoDownloadAsset:
+                UpdateStatusText.Text = $"Update v{result.LatestVersion} found, but the release has no compatible zip asset.";
+                UpdateStatusText.Foreground = this.FindResource("SkuaWarnBrush") as IBrush ?? new SolidColorBrush(Color.Parse("#F59E0B"));
+                UpdateButton.IsVisible = false;
+                QuickUpdateButton.IsVisible = false;
+                break;
+
+            case UpdateCheckStatus.Failed:
+                UpdateStatusText.Text = "Could not check for updates. See the Lifeline log for details.";
+                UpdateStatusText.Foreground = this.FindResource("SkuaErrorBrush") as IBrush ?? new SolidColorBrush(Color.Parse("#F87171"));
+                UpdateButton.IsVisible = false;
+                QuickUpdateButton.IsVisible = false;
+                break;
+
+            default:
+                UpdateStatusText.Text = $"You are up to date (v{result.CurrentVersion})";
+                UpdateStatusText.Foreground = this.FindResource("SkuaSuccessBrush") as IBrush ?? new SolidColorBrush(Color.Parse("#4ADE80"));
+                UpdateButton.IsVisible = false;
+                QuickUpdateButton.IsVisible = false;
+                break;
         }
     }
 

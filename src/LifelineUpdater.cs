@@ -9,6 +9,23 @@ using Skua.Core.Models;
 
 namespace Lifeline;
 
+internal enum UpdateCheckStatus
+{
+    UpToDate,
+    UpdateAvailable,
+    NoDownloadAsset,
+    Failed,
+}
+
+internal sealed class UpdateCheckResult
+{
+    public UpdateCheckStatus Status { get; init; }
+    public string CurrentVersion { get; init; } = "";
+    public string LatestVersion { get; init; } = "";
+    public string DownloadUrl { get; init; } = "";
+    public string? Error { get; init; }
+}
+
 internal static class LifelineUpdater
 {
     private const string GithubApiUrl = "https://api.github.com/repos/idragknight/Lifeline/releases/latest";
@@ -25,37 +42,108 @@ internal static class LifelineUpdater
         [JsonPropertyName("browser_download_url")] public string DownloadUrl { get; set; } = "";
     }
 
-    public static async Task<(bool UpdateAvailable, string LatestVersion, string DownloadUrl)> CheckForUpdateAsync(string currentVersion)
+    public static async Task<UpdateCheckResult> CheckForUpdateAsync(string currentVersion)
     {
+        string current = CleanVersion(currentVersion);
         try
         {
             using HttpClient client = new();
             client.DefaultRequestHeaders.Add("User-Agent", "Lifeline-Plugin");
-            string json = await client.GetStringAsync(GithubApiUrl);
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+            string json = await client.GetStringAsync(GithubApiUrl, timeout.Token);
             var release = JsonSerializer.Deserialize<GithubRelease>(json);
 
-            if (release == null || string.IsNullOrEmpty(release.TagName)) return (false, currentVersion, "");
+            if (release == null || string.IsNullOrEmpty(release.TagName))
+            {
+                const string error = "GitHub returned no release tag.";
+                LifelineLog.Write("updater", $"Update check failed: {error}");
+                return new UpdateCheckResult
+                {
+                    Status = UpdateCheckStatus.Failed,
+                    CurrentVersion = current,
+                    Error = error,
+                };
+            }
 
-            string latestVersion = release.TagName.TrimStart('v');
-
+            string latestVersion = CleanVersion(release.TagName);
             string preferredName = $"Lifeline-v{latestVersion}.zip";
-            string downloadUrl =
-                release.Assets.FirstOrDefault(a => a.Name.Equals(preferredName, StringComparison.OrdinalIgnoreCase))?.DownloadUrl
+            GithubAsset? asset =
+                release.Assets.FirstOrDefault(a => a.Name.Equals(preferredName, StringComparison.OrdinalIgnoreCase))
                 ?? release.Assets.FirstOrDefault(a =>
                         a.Name.StartsWith("Lifeline", StringComparison.OrdinalIgnoreCase)
-                        && a.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))?.DownloadUrl
-                ?? "";
+                        && a.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase));
+            string downloadUrl = asset?.DownloadUrl ?? "";
 
-            if (Version.TryParse(latestVersion, out var latest) && Version.TryParse(currentVersion, out var current))
+            if (!Version.TryParse(latestVersion, out var latest) || !Version.TryParse(current, out var installed))
             {
-                return (latest > current, latestVersion, downloadUrl);
+                string error = $"Could not parse versions (current='{current}', latest='{latestVersion}').";
+                LifelineLog.Write("updater", $"Update check failed: {error}");
+                return new UpdateCheckResult
+                {
+                    Status = UpdateCheckStatus.Failed,
+                    CurrentVersion = current,
+                    LatestVersion = latestVersion,
+                    Error = error,
+                };
             }
+
+            if (latest <= installed)
+            {
+                LifelineLog.Write("updater",
+                    $"Update check: current={current}, latest={latestVersion}; up to date.");
+                return new UpdateCheckResult
+                {
+                    Status = UpdateCheckStatus.UpToDate,
+                    CurrentVersion = current,
+                    LatestVersion = latestVersion,
+                };
+            }
+
+            if (string.IsNullOrEmpty(downloadUrl))
+            {
+                string assets = release.Assets.Count == 0
+                    ? "none"
+                    : string.Join(", ", release.Assets.Select(a => a.Name));
+                LifelineLog.Write("updater",
+                    $"Update check: current={current}, latest={latestVersion}; no compatible zip asset (assets: {assets}).");
+                return new UpdateCheckResult
+                {
+                    Status = UpdateCheckStatus.NoDownloadAsset,
+                    CurrentVersion = current,
+                    LatestVersion = latestVersion,
+                };
+            }
+
+            LifelineLog.Write("updater",
+                $"Update check: current={current}, latest={latestVersion}; asset={asset!.Name}.");
+            return new UpdateCheckResult
+            {
+                Status = UpdateCheckStatus.UpdateAvailable,
+                CurrentVersion = current,
+                LatestVersion = latestVersion,
+                DownloadUrl = downloadUrl,
+            };
         }
         catch (Exception ex)
         {
             LifelineLog.Write("updater", $"Update check failed: {ex.Message}");
+            return new UpdateCheckResult
+            {
+                Status = UpdateCheckStatus.Failed,
+                CurrentVersion = current,
+                Error = ex.Message,
+            };
         }
-        return (false, currentVersion, "");
+    }
+
+    private static string CleanVersion(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return "";
+        string cleaned = value.Trim();
+        if (cleaned.StartsWith('v') || cleaned.StartsWith('V')) cleaned = cleaned[1..];
+        int metadata = cleaned.IndexOf('+');
+        if (metadata >= 0) cleaned = cleaned[..metadata];
+        return cleaned.Trim();
     }
 
     public static async Task<bool> DownloadAndTriggerUpdateAsync(string downloadUrl, Action<string> log)

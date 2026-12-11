@@ -58,5 +58,6 @@ appsettings.local.json
 
 # --- Lifeline Packaging Artifacts ---
 package.ps1
-Lifeline.zip
 package_staging/
+dist/
+Lifeline*.zip
